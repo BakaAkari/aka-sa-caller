@@ -6,17 +6,42 @@
   "typings": "lib/index.d.ts",
   "files": [
     "lib",
-    "dist"
+    "dist",
+    "readme.md"
   ],
   "license": "MIT",
-  "scripts": {},
+  "author": "Baka_Akari",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BakaAkari/aka-sa-caller.git"
+  },
   "keywords": [
     "chatbot",
     "koishi",
-    "plugin"
+    "plugin",
+    "stock",
+    "stock-analysis",
+    "finance"
   ],
-  "devDependencies": {},
+  "scripts": {
+    "build": "yakumo build",
+    "compile": "tsc"
+  },
   "peerDependencies": {
     "koishi": "^4.18.9"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  },
+  "koishi": {
+    "description": {
+      "en": "",
+      "zh": ""
+    },
+    "service": {
+      "required": [],
+      "optional": []
+    }
   }
 }

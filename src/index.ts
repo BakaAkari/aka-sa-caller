@@ -2,7 +2,7 @@ import { Context, Schema } from 'koishi'
 
 export const name = 'aka-sa-caller'
 
-export interface Config {}
+export interface Config { }
 
 export const Config: Schema<Config> = Schema.object({})
 
