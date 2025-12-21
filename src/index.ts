@@ -157,11 +157,17 @@ export function apply(ctx: Context, config: Config) {
   }
 
   // 格式化分析结果（动态适配所有字段）
-  function formatAnalysis(analysis: AnalysisResult): string {
+  function formatAnalysis(analysis: AnalysisResult, stock?: any, isPrivacyMode: boolean = false): string {
     const parts: string[] = []
 
     // 标题（固定）
     parts.push(`📊 ${analysis.symbol} 分析报告`)
+
+    // 隐私模式下不显示持仓信息
+    if (!isPrivacyMode && stock?.cost_price && stock?.quantity) {
+      parts.push(`💰 成本: $${stock.cost_price} × ${stock.quantity}股`)
+    }
+
     parts.push(`⏰ ${new Date(analysis.timestamp).toLocaleString('zh-CN')}`)
     parts.push('')
 
@@ -187,26 +193,22 @@ export function apply(ctx: Context, config: Config) {
       // 旧字段兼容
       fundamental_analysis: { emoji: '🏢', name: '基本面分析', order: 10 },
       market_sentiment: { emoji: '💹', name: '市场情绪', order: 11 },
-      analyst_view: { emoji: '👔', name: '分析师观点', order: 12 },
-      future_outlook: { emoji: '🔮', name: '未来展望', order: 13 },
-      technical_indicators: { emoji: '📉', name: '技术指标', order: 14 },
-      investment_strategy: { emoji: '💡', name: '投资策略', order: 15 }
+      analyst_opinion: { emoji: '👨‍💼', name: '分析师观点', order: 12 },
+      future_prediction: { emoji: '🔮', name: '未来趋势预判', order: 13 },
+      technical_indicators: { emoji: '📊', name: '技术指标', order: 14 }
     }
 
-    // 需要跳过的字段
-    const skipFields = ['symbol', 'timestamp', 'sentiment', 'id', 'news', 'sent_to_platforms', 'llm_analysis', 'suggestion']
+    const fieldsToDisplay: Array<{ key: string; value: string; order: number }> = []
 
-    // 收集所有需要显示的字段
-    const fieldsToDisplay: Array<{ key: string; value: any; order: number }> = []
-
+    // 动态适配所有字段
     for (const [key, value] of Object.entries(analysis)) {
-      // 跳过不需要显示的字段
-      if (skipFields.includes(key)) continue
-      if (!value || value === '') continue
-      if (typeof value === 'object') continue  // 跳过对象类型
+      // 跳过固定字段和系统字段
+      if (['symbol', 'timestamp', 'sentiment'].includes(key)) continue
+      if (typeof value !== 'string') continue  // 只处理字符串类型的字段
 
       // 过滤掉无意义的默认值
       const meaninglessValues = [
+        '暂无相关分析', '分析数据不足', '无法获取数据', '暂未提供', '暂无',
         '数据解析失败', '基本面分析数据不足', '市场情绪分析数据不足',
         '分析师观点数据不足', '未来趋势预判数据不足', '技术指标数据不足',
         '请注意市场风险，理性投资', '建议保持观望', '暂无数据'
@@ -243,6 +245,10 @@ export function apply(ctx: Context, config: Config) {
         parts.push(field.value)
         parts.push('')
       }
+    }
+
+    if (isPrivacyMode) {
+      parts.push('🔒 (隐私模式已启用)')
     }
 
     return parts.join('\n').trim()
@@ -318,7 +324,8 @@ export function apply(ctx: Context, config: Config) {
       // 重新注册指令（Koishi 会自动处理重复注册）
       for (const stock of stockCache) {
         ctx.command(`${stock.symbol}`, `分析 ${stock.name}`)
-          .action(async ({ session }) => {
+          .option('privacy', '-p 隐私模式（隐藏价格和持仓）')
+          .action(async ({ session, options }) => {
             // 权限检查
             if (!isAdmin(session.userId)) {
               return '❌ 无权限使用此功能'
@@ -336,7 +343,7 @@ export function apply(ctx: Context, config: Config) {
               return '❌ 分析失败或超时，请稍后重试'
             }
 
-            return formatAnalysis(result)
+            return formatAnalysis(result, stock, options?.privacy || false)
           })
       }
 
@@ -350,8 +357,9 @@ export function apply(ctx: Context, config: Config) {
     })
 
   // 总体分析命令
-  ctx.command('总体分析', '获取投资组合总体分析')
-    .action(async ({ session }) => {
+  ctx.command('总体分析 [options:text]', '获取投资组合总体分析')
+    .option('privacy', '-p 隐私模式（隐藏金额和持仓数量）')
+    .action(async ({ session, options }) => {
       if (!isAdmin(session.userId)) {
         return '❌ 无权限使用此功能'
       }
@@ -388,29 +396,50 @@ export function apply(ctx: Context, config: Config) {
         }
 
         const data = response.data
+        const isPrivacyMode = options?.privacy || false
         const parts: string[] = []
 
         parts.push('📊 投资组合总体分析')
         parts.push(`⏰ ${new Date(data.timestamp).toLocaleString('zh-CN')}`)
         parts.push('')
 
-        parts.push('💰 投资组合概况:')
-        parts.push(`总市值: $${data.summary.total_value.toLocaleString()}`)
-        parts.push(`总成本: $${data.summary.total_cost.toLocaleString()}`)
-        parts.push(`总盈亏: ${data.summary.total_profit >= 0 ? '+' : ''}$${Math.abs(data.summary.total_profit).toLocaleString()} (${data.summary.profit_percent >= 0 ? '+' : ''}${data.summary.profit_percent.toFixed(2)}%)`)
+        if (!isPrivacyMode) {
+          // 完整模式
+          parts.push('💰 投资组合概况:')
+          parts.push(`总市值: $${data.summary.total_value.toLocaleString()}`)
+          parts.push(`总成本: $${data.summary.total_cost.toLocaleString()}`)
+          parts.push(`总盈亏: ${data.summary.total_profit >= 0 ? '+' : ''}$${Math.abs(data.summary.total_profit).toLocaleString()} (${data.summary.profit_percent >= 0 ? '+' : ''}${data.summary.profit_percent.toFixed(2)}%)`)
+          parts.push(`持仓数: ${data.summary.total_stocks} 只`)
+        } else {
+          // 隐私模式
+          const profitStatus = data.summary.profit_percent >= 5 ? '盈利较好 📗' :
+            data.summary.profit_percent >= 0 ? '盈利 📗' :
+              data.summary.profit_percent >= -5 ? '小幅亏损 📕' : '亏损 📕'
+          parts.push('📊 整体状态:')
+          parts.push(profitStatus)
+        }
         parts.push('')
 
         parts.push('📈 个股情况:')
         for (const stock of data.stocks) {
           const trendEmoji = { positive: '✅', neutral: '⚪', negative: '❌' }
           parts.push(`${trendEmoji[stock.trend] || '⚪'} ${stock.symbol}: ${stock.action}`)
-          parts.push(`  当前: $${stock.current_price.toFixed(2)} (${stock.profit_loss_percent >= 0 ? '+' : ''}${stock.profit_loss_percent.toFixed(2)}%)`)
+
+          if (!isPrivacyMode) {
+            parts.push(`  当前: $${stock.current_price.toFixed(2)} (${stock.profit_loss_percent >= 0 ? '+' : ''}${stock.profit_loss_percent.toFixed(2)}%)`)
+          }
+
           parts.push(`  ${stock.short_comment}`)
           parts.push('')
         }
 
         parts.push('💡 今日操作建议:')
         parts.push(data.overall_suggestion)
+
+        if (isPrivacyMode) {
+          parts.push('')
+          parts.push('🔒 (隐私模式已启用)')
+        }
 
         return parts.join('\n')
       } catch (error) {

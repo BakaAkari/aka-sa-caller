@@ -1,7 +1,7 @@
 {
   "name": "koishi-plugin-aka-sa-caller",
   "description": "集成 Stock Advisor 的 Koishi 插件，提供股票分析功能",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
   "files": [
