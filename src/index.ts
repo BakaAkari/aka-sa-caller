@@ -96,64 +96,89 @@ export function apply(ctx: Context, config: Config) {
           const task = response.task
 
           if (task.status === 'completed' && task.result) {
+            // 详细日志：查看实际数据结构
+            ctx.logger.info(`🔍 调试信息:`);
+            ctx.logger.info(`  task.result类型: ${typeof task.result}`);
+            ctx.logger.info(`  task.result键: ${JSON.stringify(Object.keys(task.result))}`);
+            ctx.logger.info(`  task.result.success: ${task.result.success}`);
+            ctx.logger.info(`  task.result.message: ${task.result.message}`);
+
+            // 检查后端分析是否成功
+            if (task.result.success === false) {
+              ctx.logger.error(`❌ 后端分析失败: ${task.result.message}`);
+              return null;
+            }
+
+            if (task.result.result !== undefined) {
+              ctx.logger.info(`  task.result.result存在: true`);
+              ctx.logger.info(`  task.result.result类型: ${typeof task.result.result}`);
+              if (typeof task.result.result === 'object' && task.result.result !== null) {
+                ctx.logger.info(`  task.result.result键: ${JSON.stringify(Object.keys(task.result.result))}`);
+                if (task.result.result.symbol) {
+                  ctx.logger.info(`  task.result.result.symbol: ${task.result.result.symbol}`);
+                }
+              }
+            } else {
+              ctx.logger.info(`  task.result.result不存在`);
+            }
+
             // API返回格式：
             // 单股票: { success, message, result: {symbol, ...} } - 嵌套的result!
-            // 多股票: { success, message, results: [...] }
 
-            // 1. 检查嵌套的 result.result.symbol (单股票)
-            if (task.result.result && task.result.result.symbol) {
-              ctx.logger.info(`✅ 单股票分析完成: ${task.result.result.symbol}`)
-              return task.result.result as AnalysisResult
+            // 1. 检查嵌套的 result.result (Backend标准格式)
+            if (task.result.result && typeof task.result.result === 'object' && task.result.result.symbol) {
+              ctx.logger.info(`✅ 单股票分析完成: ${task.result.result.symbol}`);
+              return task.result.result as AnalysisResult;
             }
 
             // 2. 检查 results 数组 (多股票)
             if (Array.isArray(task.result.results)) {
-              const results = task.result.results
+              const results = task.result.results;
               if (results.length > 0) {
-                const analysis = results.find((a: AnalysisResult) => a.symbol === symbol)
+                const analysis = results.find((a: AnalysisResult) => a.symbol === symbol);
                 if (analysis) {
-                  ctx.logger.info(`✅ 从results找到: ${symbol}`)
-                  return analysis
+                  ctx.logger.info(`✅ 从results找到: ${symbol}`);
+                  return analysis;
                 }
-                return results[0]
+                return results[0];
               }
             }
 
             // 3. 检查 analyses 数组 (兼容旧版本)
             if (Array.isArray(task.result.analyses)) {
-              const analyses = task.result.analyses
+              const analyses = task.result.analyses;
               if (analyses.length > 0) {
-                const analysis = analyses.find((a: AnalysisResult) => a.symbol === symbol)
+                const analysis = analyses.find((a: AnalysisResult) => a.symbol === symbol);
                 if (analysis) {
-                  return analysis
+                  return analysis;
                 }
-                return analyses[0]
+                return analyses[0];
               }
             }
 
             // 4. 直接的 AnalysisResult (备用)
             if (task.result.symbol) {
-              ctx.logger.info(`✅ 直接result: ${task.result.symbol}`)
-              return task.result as AnalysisResult
+              ctx.logger.info(`✅ 直接result: ${task.result.symbol}`);
+              return task.result as AnalysisResult;
             }
 
             // 无法解析
-            ctx.logger.error(`❌ 无法解析result，键: ${JSON.stringify(Object.keys(task.result))}`)
+            ctx.logger.error(`❌ 无法解析result，键: ${JSON.stringify(Object.keys(task.result))}`);
           } else if (task.status === 'failed') {
-            ctx.logger.error(`任务失败: ${task.error}`)
-            return null
+            ctx.logger.error(`任务失败: ${task.error}`);
+            return null;
           }
         }
       } catch (error) {
-        ctx.logger.error(`查询任务状态失败: ${error}`)
+        ctx.logger.error(`查询任务状态失败: ${error}`);
       }
 
       // 等待后重试
-      await new Promise(resolve => setTimeout(resolve, config.pollInterval))
+      await new Promise(resolve => setTimeout(resolve, config.pollInterval));
     }
 
-    ctx.logger.warn(`任务 ${taskId} 超时`)
-    return null
+    ctx.logger.warn(`任务 ${taskId} 超时`);
+    return null;
   }
 
   // 格式化分析结果（动态适配所有字段）
@@ -354,6 +379,60 @@ export function apply(ctx: Context, config: Config) {
       } else {
         return `✅ 更新成功！当前共 ${newCount} 只股票`
       }
+    })
+
+  // 分析黄金
+  ctx.command('分析黄金', '分析黄金市场行情')
+    .action(async ({ session }) => {
+      const userId = session?.userId
+      if (!userId) {
+        return '❌ 无法获取用户信息'
+      }
+
+      if (!isAdmin(userId)) {
+        return '❌ 权限不足：仅管理员可以使用分析功能'
+      }
+
+      await session.send('⏳ 正在分析黄金市场...')
+
+      const taskId = await submitAnalysis('GOLD')
+      if (!taskId) {
+        return '❌ 提交分析任务失败'
+      }
+
+      const result = await pollTaskStatus(taskId, 'GOLD')
+      if (!result) {
+        return '❌ 分析超时或失败'
+      }
+
+      return formatAnalysis(result, undefined, false)
+    })
+
+  // 分析白银
+  ctx.command('分析白银', '分析白银市场行情')
+    .action(async ({ session }) => {
+      const userId = session?.userId
+      if (!userId) {
+        return '❌ 无法获取用户信息'
+      }
+
+      if (!isAdmin(userId)) {
+        return '❌ 权限不足：仅管理员可以使用分析功能'
+      }
+
+      await session.send('⏳ 正在分析白银市场...')
+
+      const taskId = await submitAnalysis('SILVER')
+      if (!taskId) {
+        return '❌ 提交分析任务失败'
+      }
+
+      const result = await pollTaskStatus(taskId, 'SILVER')
+      if (!result) {
+        return '❌ 分析超时或失败'
+      }
+
+      return formatAnalysis(result, undefined, false)
     })
 
   // 总体分析命令
