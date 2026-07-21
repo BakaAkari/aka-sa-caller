@@ -24,15 +24,16 @@
     "finance"
   ],
   "scripts": {
-    "build": "yakumo build",
-    "compile": "tsc"
+    "build": "tsc",
+    "dev": "tsc --watch"
   },
   "peerDependencies": {
     "koishi": "^4.18.9"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "yml-register": "^1.2.5"
   },
   "koishi": {
     "description": {
